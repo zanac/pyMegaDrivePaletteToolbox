@@ -12,10 +12,11 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
 import make_images as mk                                        # noqa: E402
 from mdpalette import cli, process_image, read_image            # noqa: E402
+from mdpalette.core import rgb_to_oklab, snap_to_md           # noqa: E402
 from mdpalette.imageio import encode_png, read_png              # noqa: E402
 
 OPTIONS = ('GENERATE', 'DITHER_MODE', 'DITHER', 'RESIDUAL', 'ITERS', 'SMOOTH', 'FIXED_BIAS', 'SEED',
-           'QUANT_METHOD', 'QUANT_DISTANCE', 'PARTIAL_PAL')
+           'QUANT_METHOD', 'QUANT_DISTANCE', 'PARTIAL_PAL', 'SNAP', 'TRANSPARENT')
 RECORDED = json.loads((HERE / 'golden.json').read_text(encoding='utf-8'))
 
 
@@ -23,7 +24,7 @@ def digest(out):
     """Fingerprint of decoded pixels and report, independent of PNG compression."""
     h = hashlib.sha256()
     for name in ('output.png', 'output_preview.png', 'debug.png'):
-        h.update(read_png((out / name).read_bytes()).tobytes())
+        h.update(read_png((out / name).read_bytes())[:, :, :3].tobytes())
     h.update((out / 'palette_report.txt').read_bytes())
     return h.hexdigest()
 
@@ -54,6 +55,68 @@ def test_api_and_indexed_png(tmp_path):
     assert (r.indices[::8, ::8] // 16 == r.tile_map).all()      # one palette per tile
     (tmp_path / 'x.png').write_bytes(r.indexed_png())
     assert (read_image(tmp_path / 'x.png') == r.rgb).all()
+
+
+MD_LEVELS = {0, 36, 73, 109, 146, 182, 219, 255}
+
+
+@pytest.mark.parametrize('method', ['wuquant', 'neuquant', 'rgbquant'])
+def test_snap_gives_hardware_colours_only(method):
+    img = mk.scene(96, 72)
+    args = dict(num_generate=2, max_iter=2, quant_method=method)
+    plain, snapped = process_image(img, **args), process_image(img, snap=True, **args)
+    assert {v for p in snapped.palettes for c in p for v in c} <= MD_LEVELS
+    assert set(np.unique(snapped.rgb).tolist()) <= MD_LEVELS
+
+    # No worse than rounding the colours of the unsnapped result afterwards.
+    def error(rgb):
+        return float(((rgb_to_oklab(rgb.reshape(-1, 3)) - rgb_to_oklab(img.reshape(-1, 3))) ** 2).sum())
+    assert error(snapped.rgb) <= error(snap_to_md(plain.rgb).astype(np.uint8)) * 1.02
+
+
+@pytest.mark.parametrize('dither', ['none', 'bayer', 'fs'])
+def test_transparency(dither):
+    img = mk.scene(64, 48)
+    y, x = np.mgrid[0:48, 0:64]
+    opaque = (x - 30) ** 2 + (y - 22) ** 2 < 18 ** 2
+    r = process_image(img, num_generate=2, dither_mode=dither, dither_strength=60, opaque=opaque)
+    assert ((r.indices % 16 == 0) == ~opaque).all()
+    assert (r.indices[::8, ::8] // 16 == r.tile_map).all()
+    assert sum(r.usage) == opaque.reshape(6, 8, 8, 8).any(axis=(1, 3)).sum()
+    assert (read_png(r.preview_png())[:, :, 3] == opaque * 255).all()
+    # Hidden pixels have no influence on the result.
+    other = np.where(opaque[..., None], img, mk.noise(64, 48))
+    again = process_image(other, num_generate=2, dither_mode=dither, dither_strength=60, opaque=opaque)
+    assert again.palettes == r.palettes and (again.indices == r.indices).all()
+    # An all-opaque mask is the same as no mask.
+    full = process_image(img, dither_mode=dither, opaque=np.ones((48, 64), bool))
+    assert (full.indices == process_image(img, dither_mode=dither).indices).all()
+
+
+@pytest.mark.parametrize('pixels', [0, 1, 5, 40])
+def test_almost_empty_images(pixels):
+    opaque = np.zeros((16, 16), bool)
+    opaque.reshape(-1)[:pixels] = True
+    r = process_image(mk.noise(16, 16), num_generate=2, partial_palettes=[[[0, 0, 0]]], opaque=opaque, snap=True)
+    assert (r.indices % 16 != 0).sum() == pixels
+
+
+def test_transparency_from_command_line(tmp_path, monkeypatch, capsys):
+    img = mk.scene(32, 32)
+    opaque = np.zeros((32, 32), bool)
+    opaque[5:20, 7:30] = True
+    keyed = np.where(opaque[..., None], img, [255, 0, 255])
+    (tmp_path / 'alpha.png').write_bytes(encode_png(img, alpha=opaque))
+    (tmp_path / 'key.png').write_bytes(encode_png(keyed))
+    results = []
+    for name, value in (('alpha', '1'), ('key', '#ff00ff')):
+        monkeypatch.setenv('TRANSPARENT', value)
+        assert cli.main([str(tmp_path / f'{name}.png'), str(tmp_path / name)]) == 0
+        results.append(digest(tmp_path / name))
+        assert ((read_png((tmp_path / name / 'output_preview.png').read_bytes())[:, :, 3] > 0) == opaque).all()
+    assert results[0] == results[1]
+    monkeypatch.setenv('TRANSPARENT', 'pink')
+    assert cli.main([str(tmp_path / 'key.png'), str(tmp_path / 'x')]) == 1
 
 
 def test_rejects_bad_sizes():

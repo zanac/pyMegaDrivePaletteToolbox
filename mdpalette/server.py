@@ -19,22 +19,24 @@ _FILES = {'/': ('index.html', 'text/html; charset=utf-8'), '/index.html': ('inde
 _MAX_BODY = 256 * 1024 * 1024
 
 
-def _rgba(rgb):
-    h, w = rgb.shape[:2]
-    return np.concatenate([rgb, np.full((h, w, 1), 255, np.uint8)], axis=2).tobytes()
+def _rgba(rgb, opaque=None):
+    alpha = np.full(rgb.shape[:2], 255, np.uint8) if opaque is None else opaque * np.uint8(255)
+    return np.dstack([rgb, alpha]).tobytes()
 
 
 def run_job(job, pixels, on_progress):
     """Run a request of worker.js and return the message for the page."""
     o = job['options']
-    rgb = np.frombuffer(pixels, dtype=np.uint8).reshape(o['H'], o['W'], 4)[:, :, :3]
+    rgba = np.frombuffer(pixels, dtype=np.uint8).reshape(o['H'], o['W'], 4)
+    opaque = rgba[:, :, 3] >= 128 if o.get('transparent') else None
     r = process_image(
-        rgb, fixed_palettes=job['fixedPaletteColors'],
+        rgba[:, :, :3], fixed_palettes=job['fixedPaletteColors'],
         partial_palettes=[p['colors'] for p in job['partialPaletteConfigs']],
         num_generate=job['numGenerate'], dither_mode=o['ditherMode'], dither_strength=o['ditherStrength'],
         residual_thr=o['residualThr'], max_iter=o['maxIter'], smooth=o['doSmooth'], fixed_bias=o['fixedBias'],
-        quant_method=o['quantMethod'], quant_distance=o['quantDistance'], on_progress=on_progress)
-    binary = {'outRgb': _rgba(r.rgb), 'outIdx': r.indices.tobytes(), 'debugData': _rgba(r.debug),
+        quant_method=o['quantMethod'], quant_distance=o['quantDistance'], on_progress=on_progress,
+        snap=bool(o.get('snap')), opaque=opaque)
+    binary = {'outRgb': _rgba(r.rgb, r.opaque), 'outIdx': r.indices.tobytes(), 'debugData': _rgba(r.debug),
               'indexedPng': r.indexed_png()}
     return {'type': 'done', 'W': r.width, 'H': r.height, 'palettes': r.palettes, 'usage': r.usage,
             'colorUsed': r.color_used, 'generatedPaletteColors': [p[1:] for p in r.palettes[:r.num_generate]],

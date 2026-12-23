@@ -926,6 +926,25 @@ button:disabled { opacity: 0.38; cursor: default; pointer-events: none; }
                 </label>
             </div>
 
+            <div class="ctrl" style="display:flex;align-items:center;">
+                <label class="ctrl-check" title="Generate only colours that the console can show">
+                    <input type="checkbox" id="cb-snap">
+                    Snap to Mega Drive colors
+                </label>
+            </div>
+
+            <div class="ctrl">
+                <div class="ctrl-label">
+                    <span class="ctrl-name">Transparency</span>
+                    <input type="color" id="inp-key" value="#ff00ff" style="display:none" aria-label="Transparent color">
+                </div>
+                <select id="sel-transparent" onchange="document.getElementById('inp-key').style.display = this.value === 'key' ? '' : 'none'">
+                    <option value="off" selected>Off</option>
+                    <option value="alpha">Alpha channel</option>
+                    <option value="key">Color key</option>
+                </select>
+            </div>
+
             <div class="ctrl">
                 <div class="ctrl-label"><span class="ctrl-name">Quantization method</span></div>
                 <select id="sel-quant-method">
@@ -1224,15 +1243,29 @@ function onResizeHChange() {
     document.getElementById('inp-resize-w').value = Math.max(8, Math.round(h * orig.width / orig.height));
 }
 
+// With a color key, matching pixels are cleared before resizing, so that the key
+// color does not bleed into the edges.
+function getKeyedImageData() {
+    const src = state.inputData;
+    if (document.getElementById('sel-transparent').value !== 'key') return src;
+    const key = parseInt(document.getElementById('inp-key').value.slice(1), 16);
+    const out = new ImageData(new Uint8ClampedArray(src.data), src.width, src.height);
+    for (let i = 0; i < out.data.length; i += 4) {
+        if ((out.data[i] << 16 | out.data[i + 1] << 8 | out.data[i + 2]) === key) out.data[i + 3] = 0;
+    }
+    return out;
+}
+
 function getResizedImageData() {
-    if (!document.getElementById('cb-resize').checked) return state.inputData;
+    const input = getKeyedImageData();
+    if (!document.getElementById('cb-resize').checked) return input;
     const targetW = Math.max(8, parseInt(document.getElementById('inp-resize-w').value) || state.inputData.width);
     const targetH = Math.max(8, parseInt(document.getElementById('inp-resize-h').value) || state.inputData.height);
-    if (targetW === state.inputData.width && targetH === state.inputData.height) return state.inputData;
+    if (targetW === input.width && targetH === input.height) return input;
     const srcCv = document.createElement('canvas');
     srcCv.width  = state.inputData.width;
     srcCv.height = state.inputData.height;
-    srcCv.getContext('2d').putImageData(state.inputData, 0, 0);
+    srcCv.getContext('2d').putImageData(input, 0, 0);
     const dstCv = document.createElement('canvas');
     dstCv.width  = targetW;
     dstCv.height = targetH;
@@ -1285,6 +1318,8 @@ document.getElementById('btn-run').addEventListener('click', () => {
         doSmooth:       document.getElementById('cb-smooth').checked,
         quantMethod:    document.getElementById('sel-quant-method').value,
         quantDistance:  document.getElementById('sel-quant-distance').value,
+        snap:           document.getElementById('cb-snap').checked,
+        transparent:    document.getElementById('sel-transparent').value !== 'off',
     };
 
     log(`worker.js starting…  input: ${imageData.width}×${imageData.height}`);

@@ -5,8 +5,11 @@ same pixels and options it returns the same palettes, indices and tile map.
 Sums are accumulated in the same order as in JavaScript, because floating-point
 addition is not associative: do not replace `cumsum` with `sum` here.
 
+Two options are not in the original and are off by default: `snap` and
+`opaque` (see process_image).
+
 Palettes are lists of 16 [r, g, b] entries; entry 0 is the transparent colour
-and is never used.  Palette order is always generated, partial, fixed.
+and is only used for pixels that are not `opaque`.  Palette order is always generated, partial, fixed.
 """
 import math
 from array import array
@@ -159,6 +162,7 @@ class _Quant:
     thr2: float
     method: str
     distance: str
+    snap: bool = False
 
     def colors(self, samples, k):
         if len(samples) < k:
@@ -170,10 +174,34 @@ class _Quant:
         k = N_COLORS - len(chosen)
         if k > 0 and uncovered is not None:
             for c in self.colors(uncovered if len(uncovered) >= k else samples, k):
-                if tuple(c) not in chosen:
-                    chosen.append(tuple(c))
+                c = tuple(int(v) for v in snap_to_md(c)) if self.snap else tuple(c)
+                if c not in chosen:
+                    chosen.append(c)
+            if self.snap:
+                self._refill(chosen, samples)
         chosen = [list(c) for c in chosen]
         return [[0, 0, 0]] + chosen + [[0, 0, 0] for _ in range(N_COLORS - len(chosen))]
+
+    @staticmethod
+    def _refill(chosen, samples):
+        """Reuse the slots lost when several colours snap to the same one: keep
+        adding the hardware colour that lowers the total error the most."""
+        if len(chosen) >= N_COLORS or not len(samples):
+            return
+        colors, counts = np.unique(samples, axis=0, return_counts=True)
+        grid = np.unique(snap_to_md(colors), axis=0).astype(np.int64)
+        lab, grid_lab = rgb_to_oklab(colors), rgb_to_oklab(grid)
+        cost = sum((g[:, None] - c[None, :]) ** 2 for g, c in zip(grid_lab, lab))
+        error = np.full(len(colors), np.inf)
+        if chosen:
+            error = sum((g[:, None] - c[None, :]) ** 2 for g, c in zip(rgb_to_oklab(chosen), lab)).min(axis=0)
+        while len(chosen) < N_COLORS:
+            gain = np.maximum(error - cost, 0) @ counts
+            best = int(gain.argmax())
+            if not gain[best] > 0:
+                break
+            chosen.append(tuple(grid[best].tolist()))
+            error = np.minimum(error, cost[best])
 
     @staticmethod
     def _thin(samples):
@@ -208,7 +236,7 @@ class _Quant:
 class _Image:
     """Input pixels plus, for each palette, a cached colour lookup."""
 
-    def __init__(self, rgb):
+    def __init__(self, rgb, opaque=None):
         self.h, self.w = rgb.shape[:2]
         self.ty, self.tx = self.h // TILE, self.w // TILE
         self.pixels = rgb.reshape(-1, 3).astype(np.float64)
@@ -223,6 +251,14 @@ class _Image:
             return a.swapaxes(1, 2).reshape(self.ty * self.tx, TILE * TILE, *a.shape[4:])
         self.tile_colors = tiles(self.inverse)
         self.tile_pixels = tiles(self.pixels)
+        self.samples = self.pixels
+        self.opaque = self.tile_opaque = None
+        self.used_tiles = [True] * (self.ty * self.tx)      # tiles with visible pixels
+        if opaque is not None and not opaque.all():
+            self.opaque = opaque.reshape(-1)
+            self.samples = self.pixels[self.opaque]
+            self.tile_opaque = tiles(self.opaque)
+            self.used_tiles = self.tile_opaque.any(axis=1).tolist()
         self._cache = {}
 
     def tile_costs(self, palettes):
@@ -232,15 +268,19 @@ class _Image:
             key = str(pal)
             if key not in self._cache:
                 d = _nearest(pal, self.lab)[1]
-                cost = d[self.tile_colors].cumsum(axis=1)[:, -1]
-                self._cache[key] = cost.tolist()
+                d = d[self.tile_colors]
+                if self.tile_opaque is not None:
+                    d = np.where(self.tile_opaque, d, 0.0)
+                self._cache[key] = d.cumsum(axis=1)[:, -1].tolist()
             cache[key] = self._cache[key]
             out.append(cache[key])
         self._cache = cache
         return out
 
     def pixels_of(self, tile_map, palette):
-        return self.tile_pixels[np.asarray(tile_map) == palette].reshape(-1, 3)
+        chosen = np.asarray(tile_map) == palette
+        px = self.tile_pixels[chosen].reshape(-1, 3)
+        return px if self.tile_opaque is None else px[self.tile_opaque[chosen].reshape(-1)]
 
 
 def _palette_lab(palette):
@@ -276,20 +316,22 @@ def _assign(cost, n_tiles, n_free, bias):
     return out
 
 
-def _row_majority(tile_map, cost, tx, ty):
+def _row_majority(tile_map, cost, tx, ty, visible):
     out = list(tile_map)
     for y in range(ty):
-        row = range(y * tx, y * tx + tx)
+        row = [t for t in range(y * tx, y * tx + tx) if visible[t]]
+        if not row:
+            continue
         used = [out[t] for t in row]
         winner = min(set(used), key=lambda p: (-used.count(p), p))
         votes = used.count(winner)
-        if votes == tx:
+        if votes == len(row):
             continue
         mixed = whole = 0
         for t in row:
             mixed += cost[out[t]][t]
             whole += cost[winner][t]
-        if votes / tx <= 0.6 or whole > mixed * 1.10:
+        if votes / len(row) <= 0.6 or whole > mixed * 1.10:
             continue
         worst = 1.0
         for t in row:
@@ -301,20 +343,23 @@ def _row_majority(tile_map, cost, tx, ty):
     return out
 
 
-def _smooth(tile_map, cost, tx, ty):
+def _smooth(tile_map, cost, tx, ty, visible):
     """Remove small palette islands, letting similar neighbours win."""
     m = list(tile_map)
 
     def neighbours(x, y):
         t = y * tx + x
-        return ([m[t - tx]] if y > 0 else []) + ([m[t + tx]] if y < ty - 1 else []) + \
-               ([m[t - 1]] if x > 0 else []) + ([m[t + 1]] if x < tx - 1 else [])
+        near = ([t - tx] if y > 0 else []) + ([t + tx] if y < ty - 1 else []) + \
+               ([t - 1] if x > 0 else []) + ([t + 1] if x < tx - 1 else [])
+        return [m[n] for n in near if visible[n]]
 
     for _ in range(8):
         changed = False
         for y in range(ty):
             for x in range(tx):
                 t = y * tx + x
+                if not visible[t]:
+                    continue
                 cur = m[t]
                 others = [n for n in neighbours(x, y) if n != cur]
                 if not others:
@@ -329,7 +374,7 @@ def _smooth(tile_map, cost, tx, ty):
     for y in range(ty):
         for x in range(tx):
             t = y * tx + x
-            around = neighbours(x, y)
+            around = neighbours(x, y) if visible[t] else []
             if len(around) == 4 and len(set(around)) == 1 and around[0] != m[t]:
                 if cost[around[0]][t] <= cost[m[t]][t] * 2.0:
                     m[t] = around[0]
@@ -364,18 +409,24 @@ def _render_diffusion(img, tile_map, palettes, strength, kernel):
     s = max(0, min(1, strength))
     w, h = img.w, img.h
     n = w * h
-    pal_of = _pixel_palettes(img, tile_map).tolist()
+    pal_of = _pixel_palettes(img, tile_map)
+    if img.opaque is not None:
+        pal_of = np.where(img.opaque, pal_of, -1)   # no error enters or leaves transparent pixels
+    pal_of = pal_of.tolist()
     src = img.pixels.reshape(-1).tolist()
     # Errors are kept in single precision, as in the original.
     er, eg, eb = (array('f', bytes(4 * n)) for _ in range(3))
     points = [(dx, dy, dy * w + dx, weight / div) for dx, dy, weight in points]
     labs = [list(zip(*_palette_lab(p).tolist())) for p in palettes]
     caches = [{} for _ in palettes]
-    out = np.empty(n, dtype=np.int64)
+    out = np.zeros(n, dtype=np.int64)
     i = 0
     for y in range(h):
         for x in range(w):
             pi = pal_of[i]
+            if pi < 0:
+                i += 1
+                continue
             r, g, b = src[3 * i] + er[i], src[3 * i + 1] + eg[i], src[3 * i + 2] + eb[i]
             r = 0 if r < 0 else 255 if r > 255 else r
             g = 0 if g < 0 else 255 if g > 255 else g
@@ -431,6 +482,7 @@ class Result:
     num_generate: int
     num_partial: int
     num_fixed: int
+    opaque: np.ndarray = None       # (h, w) bool, or None when every pixel is opaque
 
     def label(self, p):
         if p < self.num_generate:
@@ -447,6 +499,10 @@ class Result:
         flat = np.nan_to_num(np.array(self.palettes, dtype=np.float64).reshape(-1, 3)).astype(np.uint8)
         return encode_png(self.indices, flat)
 
+    def preview_png(self):
+        """RGB preview, with transparent pixels if there are any."""
+        return encode_png(self.rgb, alpha=self.opaque)
+
     def report(self):
         lines = []
         for p, pal in enumerate(self.palettes):
@@ -461,7 +517,8 @@ class Result:
 
 def process_image(rgb, fixed_palettes=(), partial_palettes=(), num_generate=1, dither_mode='none',
                   dither_strength=20, residual_thr=60.0, max_iter=6, smooth=True, fixed_bias=0.8, seed=1,
-                  quant_method='wuquant', quant_distance='euclidean', on_progress=None):
+                  quant_method='wuquant', quant_distance='euclidean', on_progress=None,
+                  snap=False, opaque=None):
     """Convert an (h, w, 3) uint8 image.  Width and height must be multiples of 8.
 
     fixed_palettes    lists of 15 [r, g, b] colours, used as they are
@@ -469,6 +526,11 @@ def process_image(rgb, fixed_palettes=(), partial_palettes=(), num_generate=1, d
     num_generate      how many palettes to create from scratch
     residual_thr      distance beyond which a pixel is not covered by a fixed colour
     fixed_bias        a fixed palette must cost less than this fraction of the best free one
+
+    Not in the original:
+    snap              generate only colours that the Mega Drive can show
+    opaque            (h, w) bool array; other pixels become colour 0 of their tile's
+                      palette and do not influence the conversion
     """
     progress = on_progress or (lambda pct, text: None)
     rgb = np.asarray(rgb, dtype=np.uint8)
@@ -477,6 +539,11 @@ def process_image(rgb, fixed_palettes=(), partial_palettes=(), num_generate=1, d
     h, w = rgb.shape[:2]
     if w % TILE or h % TILE or not w or not h:
         raise ValueError(f'image is {w}x{h}: width and height must be multiples of 8')
+
+    if opaque is not None:
+        opaque = np.asarray(opaque, dtype=bool)
+        if opaque.shape != (h, w):
+            raise ValueError('`opaque` must have the size of the image')
 
     fixed = [[[0, 0, 0]] + [list(c) for c in p] for p in fixed_palettes]
     reserved = [p for p in partial_palettes if len(p)]
@@ -487,13 +554,13 @@ def process_image(rgb, fixed_palettes=(), partial_palettes=(), num_generate=1, d
     total = n_free + len(fixed)
     thr2 = residual_thr * residual_thr
     fixed_colors = [c for p in fixed for c in p[1:]]
-    quant = _Quant(_Prng(seed), thr2, quant_method, quant_distance)
+    quant = _Quant(_Prng(seed), thr2, quant_method, quant_distance, snap)
 
     progress(5, 'Analyzing coverage...')
-    img = _Image(rgb)
+    img = _Image(rgb, opaque)
     n_tiles = img.tx * img.ty
-    residual = img.pixels[~_covered(img.pixels, fixed_colors, thr2)]
-    initial = residual if len(residual) >= N_COLORS else img.pixels
+    residual = img.samples[~_covered(img.samples, fixed_colors, thr2)]
+    initial = residual if len(residual) >= N_COLORS else img.samples
 
     generated = []
     if num_generate:
@@ -529,9 +596,9 @@ def process_image(rgb, fixed_palettes=(), partial_palettes=(), num_generate=1, d
 
     if smooth:
         progress(73, 'Enforcing row palette bands...')
-        tile_map = _row_majority(tile_map, cost, img.tx, img.ty)
+        tile_map = _row_majority(tile_map, cost, img.tx, img.ty, img.used_tiles)
         progress(77, 'Smoothing tile islands...')
-        tile_map = _smooth(tile_map, cost, img.tx, img.ty)
+        tile_map = _smooth(tile_map, cost, img.tx, img.ty, img.used_tiles)
         rebuild()
 
     progress(78, 'Correcting tiles…')
@@ -544,12 +611,18 @@ def process_image(rgb, fixed_palettes=(), partial_palettes=(), num_generate=1, d
     if corrected:
         rebuild()
 
+    # Empty tiles all become index 0 of the first palette, so they are one tile in the ROM.
+    tile_map = [p if seen else 0 for p, seen in zip(tile_map, img.used_tiles)]
+
     if dither_mode in ('none', 'bayer'):
         progress(80, 'Rendering (Bayer)...' if dither_mode == 'bayer' else 'Rendering...')
         indices = _render_bayer(img, tile_map, palettes, (dither_strength or 0) if dither_mode == 'bayer' else 0)
     else:
         progress(80, f'Rendering ({_KERNEL_LABELS.get(dither_mode, dither_mode)})...')
         indices = _render_diffusion(img, tile_map, palettes, (dither_strength or 75) / 100, dither_mode)
+
+    if img.opaque is not None:
+        indices = np.where(img.opaque, indices, _pixel_palettes(img, tile_map) * 16)
 
     progress(90, 'Encoding PNG...')
     flat = np.nan_to_num(np.array(palettes, dtype=np.float64).reshape(-1, 3)).astype(np.uint8)
@@ -564,7 +637,8 @@ def process_image(rgb, fixed_palettes=(), partial_palettes=(), num_generate=1, d
         debug=debug.reshape(h, w, 3),
         tile_map=np.array(tile_map, dtype=np.uint8).reshape(img.ty, img.tx),
         palettes=palettes,
-        usage=[tile_map.count(p) for p in range(total)],
+        usage=[sum(1 for q, seen in zip(tile_map, img.used_tiles) if seen and q == p) for p in range(total)],
         color_used=used.reshape(total, 16).tolist(),
         num_generate=num_generate, num_partial=len(reserved), num_fixed=len(fixed),
+        opaque=img.opaque.reshape(h, w) if img.opaque is not None else None,
     )

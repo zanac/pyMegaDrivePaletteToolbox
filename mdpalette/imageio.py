@@ -57,6 +57,7 @@ def _samples(rows, width, channels, depth):
 
 
 def read_png(data):
+    """Decode to an (h, w, 4) uint8 array."""
     if data[:8] != _SIG:
         raise ValueError('not a PNG file')
     pos, idat, plte, trns, head = 8, [], None, None, None
@@ -94,29 +95,40 @@ def read_png(data):
     if color == 3:
         if plte is None or img.max(initial=0) >= len(plte):
             raise ValueError('PNG colour index not in palette')
-        return plte[img[:, :, 0]]
+        table = np.full((len(plte), 4), 255, np.uint8)
+        table[:, :3] = plte
+        known = np.frombuffer(trns or b'', np.uint8)[:len(plte)]
+        table[:len(known), 3] = known
+        return table[img[:, :, 0]]
     clear = None
     if trns and color in (0, 2):
         key = struct.unpack(f'>{channels}H', trns[:2 * channels])
         clear = (img == key).all(axis=2)
     if depth != 8:
         img = np.floor(img * 255 / (2 ** depth - 1) + 0.5).astype(np.int64)
+    out = np.full((h, w, 4), 255, np.uint8)
+    out[:, :, :3] = img[:, :, :3] if channels >= 3 else img[:, :, :1]
+    if channels in (2, 4):
+        out[:, :, 3] = img[:, :, -1]
     if clear is not None:
-        img[clear] = 0                  # pngjs blanks colour-keyed pixels
-    rgb = img[:, :, :3] if channels >= 3 else np.repeat(img[:, :, :1], 3, axis=2)
-    return rgb.astype(np.uint8)
+        out[clear] = 0                  # pngjs blanks colour-keyed pixels
+    return out
 
 
 def _chunk(kind, body):
     return struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body))
 
 
-def encode_png(pixels, palette=None):
-    """PNG bytes for an (h, w) index array with `palette`, or an (h, w, 3) RGB array."""
+def encode_png(pixels, palette=None, alpha=None):
+    """PNG bytes for an (h, w) index array with `palette`, or an (h, w, 3) RGB array.
+
+    `alpha` is an optional (h, w) bool array, False where the RGB image is transparent.
+    """
     h, w = pixels.shape[:2]
     pixels = np.asarray(pixels, dtype=np.uint8)
     if palette is None:                 # RGBA, like the previews of the original
-        pixels = np.concatenate([pixels, np.full((h, w, 1), 255, np.uint8)], axis=2)
+        a = np.full((h, w), 255, np.uint8) if alpha is None else alpha * np.uint8(255)
+        pixels = np.dstack([pixels, a])
     raw = np.zeros((h, pixels.size // h + 1 if h else 1), dtype=np.uint8)
     raw[:, 1:] = pixels.reshape(h, -1)
     out = _SIG + _chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 6 if palette is None else 3, 0, 0, 0))
@@ -159,21 +171,26 @@ def _jpeg_orientation(data):
     return 1
 
 
-def read_image(path):
-    """Load an image file as an (h, w, 3) uint8 array.  Alpha is ignored."""
+def read_image(path, alpha=False):
+    """Load an image file as an (h, w, 3) uint8 array, or (h, w, 4) with `alpha`."""
+    rgba = _read_rgba(path)
+    return rgba if alpha else rgba[:, :, :3].copy()
+
+
+def _read_rgba(path):
     with open(path, 'rb') as f:
         data = f.read()
     if data[:8] == _SIG:
         return read_png(data)
     if data[:3] == b'\xff\xd8\xff':
-        return np.ascontiguousarray(_orient(jpeg.decode(data), _jpeg_orientation(data)))
+        rgb = _orient(jpeg.decode(data), _jpeg_orientation(data))
+        return np.dstack([rgb, np.full(rgb.shape[:2], 255, np.uint8)])
     try:
         from PIL import Image
     except ImportError:
         raise ValueError(f'{path}: formats other than PNG and JPEG need Pillow (pip install Pillow)') from None
     with Image.open(path) as im:
+        rgba = np.array(im.convert('RGBA'))
         if im.format == 'GIF':          # transparent pixels are black in the original
-            rgba = np.array(im.convert('RGBA'))
             rgba[rgba[:, :, 3] == 0] = 0
-            return rgba[:, :, :3].copy()
-        return np.array(im.convert('RGB'))
+        return rgba

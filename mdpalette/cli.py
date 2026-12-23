@@ -26,6 +26,11 @@ Options are environment variables:
                     manhattan, manhattan-bt709, manhattan-nommyde, pngquant
   PARTIAL_PAL=0:8   index:reserved pairs, comma separated: keep the first
                     `reserved` colours of that palette file, generate the rest
+
+Not in the original, off by default:
+  SNAP=1            Generate only colours that the Mega Drive can show
+  TRANSPARENT=1     Use the alpha channel: transparent pixels become colour 0
+  TRANSPARENT=FF00FF  The same for the pixels of this colour
 """
 
 
@@ -70,6 +75,18 @@ def read_palette(path):
     return [flat[i * step] if i * step < len(flat) else [math.nan] * 3 for i in range(1, 16)]
 
 
+def _transparent_key(text):
+    """None (off), 'alpha', or an (r, g, b) colour key."""
+    if text in ('', '0'):
+        return None
+    if text == '1':
+        return 'alpha'
+    m = re.fullmatch(r'#?([0-9a-fA-F]{6})', text)
+    if not m:
+        raise ValueError(f'TRANSPARENT={text}: use 1 for the alpha channel or a colour such as FF00FF')
+    return tuple(bytes.fromhex(m.group(1)))
+
+
 def convert(args, out=None):
     out = out or sys.stdout
     input_path, pal_paths, out_dir = args[0], args[1:-1], args[-1]
@@ -84,6 +101,8 @@ def convert(args, out=None):
     seed = _env_int('SEED', '1')
     method, distance = env('QUANT_METHOD', 'wuquant'), env('QUANT_DISTANCE', 'euclidean')
     partial_map = _partial_map(env('PARTIAL_PAL'))
+    snap = env('SNAP', '0') not in ('', '0')
+    key = _transparent_key(env('TRANSPARENT', ''))
 
     print(f'Input:    {input_path}', file=out)
     for i, p in enumerate(pal_paths):
@@ -93,10 +112,19 @@ def convert(args, out=None):
     print(f"Generate: {_show(generate)}  Dither: {dither_mode}{f'({_show(dither)})' if dither_mode == 'bayer' else ''}  "
           f'Residual: {_show(residual_thr) if residual_thr != residual_thr else format(residual_thr, ".0f")}  '
           f'Iters: {_show(iters)}  Smooth: {_show(smooth)}  Seed: {_show(seed)}', file=out)
-    print(f'Quant: {method}  Distance: {distance}\n', file=out)
+    print(f'Quant: {method}  Distance: {distance}', file=out)
+    if snap or key:
+        shown = 'off' if key is None else key if key == 'alpha' else '#%02X%02X%02X' % key
+        print(f'Snap: {_show(snap)}  Transparent: {shown}', file=out)
+    print(file=out)
 
     print('Loading images...', end='', file=out, flush=True)
-    image = read_image(input_path)
+    rgba = read_image(input_path, alpha=True)
+    image, opaque = rgba[:, :, :3], None
+    if key == 'alpha':
+        opaque = rgba[:, :, 3] >= 128
+    elif key:
+        opaque = (image != key).any(axis=2)
     pals = [read_palette(p) for p in pal_paths]
     print(f' {image.shape[1]}×{image.shape[0]}', file=out)
 
@@ -115,13 +143,13 @@ def convert(args, out=None):
         num_generate=_or_zero(generate), dither_mode=dither_mode, dither_strength=_or_zero(dither),
         residual_thr=residual_thr, max_iter=_or_zero(iters), smooth=smooth,
         fixed_bias=_env_int('FIXED_BIAS', '80') / 100, seed=_or_zero(seed),
-        quant_method=method, quant_distance=distance, on_progress=progress)
+        quant_method=method, quant_distance=distance, on_progress=progress, snap=snap, opaque=opaque)
     print('\nDone.', file=out)
 
     print('Saving outputs...', end='', file=out, flush=True)
     os.makedirs(out_dir, exist_ok=True)
     report_path = os.path.normpath(os.path.join(out_dir, 'palette_report.txt'))
-    for name, data in (('output_preview.png', encode_png(result.rgb)), ('output.png', result.indexed_png()),
+    for name, data in (('output_preview.png', result.preview_png()), ('output.png', result.indexed_png()),
                        ('debug.png', encode_png(result.debug)), ('palette_report.txt', result.report().encode())):
         with open(os.path.join(out_dir, name), 'wb') as f:
             f.write(data)
