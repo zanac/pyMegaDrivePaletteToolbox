@@ -1,0 +1,12 @@
+[
+{"image": "scene", "palettes": [], "env": {}, "digest": "9dca0f648f2122039817b40c39ebad461e043f4a80be3aede85309aefd6da675"},
+{"image": "scene", "palettes": [], "env": {"GENERATE": "4"}, "digest": "045b898facf69cd04a9d5b5fc713d60ded3811f1623151eb9c4e9bb3ed1f02d5"},
+{"image": "art", "palettes": ["pal0", "pal1"], "env": {"GENERATE": "2"}, "digest": "bcc560cc9a91e3cdb33caed1335b55361a08e58e176fe4d4a8e5d46f53511606"},
+{"image": "scene", "palettes": ["pal0"], "env": {"GENERATE": "2", "DITHER_MODE": "fs", "DITHER": "75"}, "digest": "2cd548f8f205c45b984475a78c97f52219723aa253ed206736d15a5abce9c460"},
+{"image": "scene", "palettes": ["pal1", "pal2"], "env": {"PARTIAL_PAL": "0:8", "DITHER_MODE": "bayer"}, "digest": "eb776b7987d278c0266110d22d2669bbe9c7a8c57b693bd05094cae5868627a0"},
+{"image": "scene", "palettes": ["pal0"], "env": {"DITHER_MODE": "jarvis", "SMOOTH": "0", "FIXED_BIAS": "100"}, "digest": "fe00926c2105e9caa8be6cd87a8bfbc5303f1779cd59ebf2e492ff7aa1437b8e"},
+{"image": "art", "palettes": [], "env": {"GENERATE": "3", "QUANT_METHOD": "rgbquant", "QUANT_DISTANCE": "ciede2000"}, "digest": "4b23b16945f3526f92388bb1cec1e15825836e0fc4cb858d3803db1509f05a74"},
+{"image": "scene", "palettes": [], "env": {"ITERS": "1", "QUANT_METHOD": "neuquant", "QUANT_DISTANCE": "manhattan"}, "digest": "73d4fa72eed30757c6eacc89c5db6072f1ef96380fd0e13c9402c83d1089ec59"},
+{"image": "scene", "palettes": [], "env": {"ITERS": "1", "QUANT_METHOD": "neuquant-float", "QUANT_DISTANCE": "cie94-textiles"}, "digest": "45a09d32d27f01a82f6c06bb36121e235afbcb238655d09838132b8f9fed1426"},
+{"image": "scene", "palettes": [], "env": {"GENERATE": "2", "QUANT_DISTANCE": "pngquant", "RESIDUAL": "500"}, "digest": "1a3f16e923582ff5f086c337be4d278731e0b454d2b060cd64982e18a30f150e"}
+]

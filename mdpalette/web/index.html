@@ -1,0 +1,1521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mega Drive Palette Toolbox</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono&display=swap" rel="stylesheet">
+<style>
+/* ── MD3 Dark Color Tokens (Blue seed) ───────────────────────────────────── */
+:root {
+    --bg:           #1A1B1F;
+    --surf-low:     #1E1F24;
+    --surf:         #22232A;
+    --surf-high:    #2C2D35;
+    --surf-highest: #373840;
+
+    --primary:           #ADC6FF;
+    --on-primary:        #002E69;
+    --primary-container: #274C94;
+    --on-primary-cont:   #DBE1FF;
+
+    --secondary:         #C0C6DC;
+    --sec-container:     #404659;
+    --on-sec-cont:       #DCE2F9;
+
+    --error:             #FFB4AB;
+    --error-container:   #93000A;
+
+    --success:           #6FCF97;
+    --success-container: #1B3A2D;
+
+    --on-surface:   #E3E2E6;
+    --on-surf-var:  #C4C6D0;
+    --outline:      #8E9099;
+    --outline-var:  #44464F;
+
+    --mono:       'Roboto Mono', 'JetBrains Mono', monospace;
+    --shape-xs:   4px;
+    --shape-sm:   8px;
+    --shape-md:   12px;
+    --shape-lg:   16px;
+    --shape-xl:   28px;
+    --shape-full: 100px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+    font-family: 'Roboto', -apple-system, 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--on-surface);
+    min-height: 100vh;
+    line-height: 1.5;
+}
+
+/* ── Top App Bar ─────────────────────────────────────────────────────────── */
+.top-bar {
+    background: var(--surf-low);
+    padding: 0 24px;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    border-bottom: 1px solid var(--outline-var);
+}
+
+.top-bar-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--primary-container);
+    color: var(--on-primary-cont);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    flex-shrink: 0;
+}
+
+.top-bar-title {
+    font-size: 22px;
+    font-weight: 400;
+    color: var(--on-surface);
+}
+
+.top-bar-sub {
+    font-size: 12px;
+    color: var(--on-surf-var);
+    margin-left: auto;
+}
+
+/* ── Main content ────────────────────────────────────────────────────────── */
+.main {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 20px 20px 60px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+/* ── MD3 Card ────────────────────────────────────────────────────────────── */
+.card {
+    background: var(--surf);
+    border-radius: var(--shape-xl);
+    padding: 20px 24px;
+}
+
+.card-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--primary);
+    margin-bottom: 16px;
+}
+
+/* ── Input grid ──────────────────────────────────────────────────────────── */
+.input-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.input-row {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+}
+
+.input-card {
+    background: var(--surf-highest);
+    border-radius: var(--shape-lg);
+    padding: 16px;
+    cursor: pointer;
+    transition: background 0.15s;
+    min-height: 88px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+}
+
+.input-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--primary);
+    opacity: 0;
+    transition: opacity 0.15s;
+    pointer-events: none;
+}
+
+.input-card:hover::before { opacity: 0.08; }
+
+.input-card.loaded {
+    background: var(--success-container);
+    outline: 1.5px solid var(--success);
+}
+
+.input-card label {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--on-surf-var);
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    pointer-events: none;
+    margin-bottom: 8px;
+    position: relative;
+}
+
+.input-card .hint {
+    font-size: 12px;
+    color: var(--outline);
+    pointer-events: none;
+    position: relative;
+}
+
+.input-card canvas {
+    max-width: 100%;
+    max-height: 120px;
+    image-rendering: pixelated;
+    display: block;
+    border-radius: 6px;
+    position: relative;
+}
+
+.pal-canvas-wrap {
+    display: flex;
+    justify-content: center;
+    margin-top: 6px;
+    position: relative;
+}
+
+.pal-canvas-wrap canvas {
+    width: 160px !important;
+    height: 20px !important;
+    image-rendering: pixelated;
+    border-radius: 4px;
+}
+
+#card-input { width: 100%; }
+.pal-card   { flex: 0 0 calc(25% - 8px); min-width: 0; }
+
+/* ── Split palette controls ──────────────────────────────────────────────── */
+.split-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    position: relative;
+    z-index: 1;
+}
+
+.split-toggle {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--on-surf-var);
+    cursor: pointer;
+    user-select: none;
+    pointer-events: all;
+}
+
+.split-toggle input[type=checkbox] {
+    cursor: pointer;
+    accent-color: var(--primary);
+    width: 13px;
+    height: 13px;
+    pointer-events: all;
+}
+
+.split-count {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+    color: var(--on-surf-var);
+}
+
+.split-count input[type=number] {
+    width: 38px;
+    background: var(--surf-high);
+    border: 1px solid var(--outline);
+    border-radius: var(--shape-xs);
+    color: var(--on-surface);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 3px 5px;
+    text-align: center;
+    outline: none;
+    pointer-events: all;
+}
+
+.split-count input[type=number]:focus {
+    border-color: var(--primary);
+}
+
+
+/* ── Resize card ─────────────────────────────────────────────────────────── */
+.resize-card {
+    background: var(--surf);
+    border-radius: var(--shape-xl);
+    padding: 16px 24px;
+}
+
+.resize-toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--on-surf-var);
+    cursor: pointer;
+    user-select: none;
+}
+
+.resize-toggle input[type=checkbox] {
+    cursor: pointer;
+    accent-color: var(--primary);
+    width: 16px;
+    height: 16px;
+}
+
+.resize-body {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 14px;
+    flex-wrap: wrap;
+}
+
+.resize-orig {
+    font-size: 12px;
+    color: var(--on-surf-var);
+    font-family: var(--mono);
+}
+
+.resize-arrow { color: var(--outline); }
+.resize-inputs { display: flex; align-items: center; gap: 8px; }
+
+.resize-inputs input[type=number] {
+    width: 76px;
+    background: var(--surf-highest);
+    border: 1px solid var(--outline);
+    border-radius: var(--shape-xs);
+    color: var(--on-surface);
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 6px 10px;
+    text-align: center;
+    outline: none;
+    transition: border-color 0.15s, border-width 0.1s;
+}
+
+.resize-inputs input[type=number]:focus {
+    border-color: var(--primary);
+    border-width: 2px;
+}
+
+.resize-sep { color: var(--outline); }
+
+.resize-lock {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--on-surf-var);
+    cursor: pointer;
+}
+
+.resize-lock input[type=checkbox] { cursor: pointer; accent-color: var(--primary); }
+
+/* ── Controls ────────────────────────────────────────────────────────────── */
+.controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.ctrl {
+    background: var(--surf-high);
+    border-radius: var(--shape-lg);
+    padding: 14px 16px;
+}
+
+.ctrl-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.ctrl-name {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--on-surf-var);
+}
+
+.ctrl-val {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--on-primary-cont);
+    font-family: var(--mono);
+    background: var(--primary-container);
+    padding: 2px 9px;
+    border-radius: var(--shape-full);
+}
+
+input[type=range] {
+    width: 100%;
+    accent-color: var(--primary);
+    cursor: pointer;
+}
+
+select {
+    width: 100%;
+    background: var(--surf-highest);
+    border: 1px solid var(--outline);
+    border-radius: var(--shape-xs);
+    color: var(--on-surface);
+    font-family: inherit;
+    font-size: 13px;
+    padding: 7px 30px 7px 12px;
+    cursor: pointer;
+    outline: none;
+    transition: border-color 0.15s;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath fill='%238E9099' d='M0 0l5 6 5-6z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    background-color: var(--surf-highest);
+}
+
+select:focus { border-color: var(--primary); border-width: 2px; }
+
+.ctrl-check {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--on-surf-var);
+    height: 100%;
+    cursor: pointer;
+}
+
+input[type=checkbox] {
+    accent-color: var(--primary);
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────────────── */
+.btn-row { display: flex; align-items: center; gap: 12px; margin: 4px 0 12px; }
+
+button {
+    padding: 10px 24px;
+    border: none;
+    border-radius: var(--shape-full);
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0.1px;
+    position: relative;
+    overflow: hidden;
+    transition: box-shadow 0.2s;
+}
+
+button::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: currentColor;
+    opacity: 0;
+    transition: opacity 0.15s;
+    pointer-events: none;
+}
+
+button:hover::before  { opacity: 0.08; }
+button:active::before { opacity: 0.12; }
+button:disabled { opacity: 0.38; cursor: default; pointer-events: none; }
+
+.btn-primary {
+    background: var(--primary);
+    color: var(--on-primary);
+    padding: 12px 32px;
+    box-shadow: 0 1px 2px rgba(0,0,0,.4), 0 2px 6px rgba(0,0,0,.2);
+}
+
+.btn-primary:hover:not(:disabled) {
+    box-shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 12px rgba(0,0,0,.3);
+}
+
+.btn-dl {
+    background: var(--sec-container);
+    color: var(--on-sec-cont);
+    font-size: 13px;
+    padding: 9px 18px;
+}
+
+/* ── Progress ────────────────────────────────────────────────────────────── */
+.progress-wrap { margin-bottom: 4px; }
+
+/* ── Log sidebar (left) ───────────────────────────────────────────────────── */
+.log-sidebar {
+    position: fixed;
+    top: 64px;          /* below top bar */
+    left: 0;
+    bottom: 0;
+    width: 25vw;
+    background: #0D0E11;
+    border-right: 1px solid var(--outline-var);
+    display: flex;
+    flex-direction: column;
+    z-index: 100;
+    transform: translateX(-100%);
+    transition: transform 0.22s ease;
+}
+
+.log-sidebar.open { transform: translateX(0); }
+
+.log-sidebar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--outline-var);
+    flex-shrink: 0;
+}
+
+.log-sidebar-title {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--outline);
+    font-family: var(--mono);
+}
+
+.log-sidebar-clear {
+    font-size: 10px;
+    color: var(--outline);
+    cursor: pointer;
+    background: none;
+    border: none;
+    padding: 2px 6px;
+    font-family: var(--mono);
+    border-radius: var(--shape-xs);
+}
+.log-sidebar-clear:hover { color: var(--on-surf-var); background: var(--surf-high); }
+
+.log-lines {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px 14px;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.8;
+    color: #9CA3AF;
+    scrollbar-width: thin;
+    scrollbar-color: var(--outline-var) transparent;
+}
+
+.log-line { white-space: pre-wrap; word-break: break-all; }
+.log-line.info  { color: #9CA3AF; }
+.log-line.ok    { color: #6FCF97; }
+.log-line.warn  { color: #FCD34D; }
+.log-line.error { color: #F87171; font-weight: 700; }
+
+/* Tab to toggle the sidebar */
+.log-tab {
+    position: fixed;
+    top: 50%;
+    left: 0;
+    transform: translateY(-50%);
+    writing-mode: vertical-rl;
+    text-orientation: mixed;
+    background: var(--surf-high);
+    border: 1px solid var(--outline-var);
+    border-left: none;
+    border-radius: 0 var(--shape-xs) var(--shape-xs) 0;
+    padding: 10px 6px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--outline);
+    cursor: pointer;
+    font-family: var(--mono);
+    z-index: 101;
+    transition: left 0.22s ease, color 0.15s;
+    user-select: none;
+}
+
+.log-tab:hover { color: var(--on-surf-var); }
+.log-tab.open  { left: 25vw; }
+
+.progress-bar {
+    height: 4px;
+    background: var(--surf-highest);
+    border-radius: 0;
+    overflow: hidden;
+}
+
+.progress-fill {
+    height: 100%;
+    background: var(--primary);
+    transition: width 0.2s ease;
+    width: 0%;
+}
+
+.status {
+    font-size: 12px;
+    color: var(--on-surf-var);
+    min-height: 18px;
+    margin-top: 6px;
+    font-family: var(--mono);
+}
+
+/* ── Result ──────────────────────────────────────────────────────────────── */
+.result { display: none; }
+
+.result-meta { margin-bottom: 16px; }
+
+/* Stacked usage bar */
+.usage-total-bar {
+    display: flex;
+    height: 6px;
+    border-radius: var(--shape-full);
+    overflow: hidden;
+    gap: 2px;
+    margin-bottom: 14px;
+}
+
+.usage-total-segment { height: 100%; }
+
+/* Per-palette stat rows */
+.palette-stats { display: flex; flex-direction: column; gap: 8px; }
+
+.pal-stat-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.pal-stat-badge {
+    font-size: 10px;
+    font-weight: 700;
+    font-family: var(--mono);
+    letter-spacing: 0.5px;
+    padding: 3px 10px;
+    border-radius: var(--shape-full);
+    white-space: nowrap;
+    min-width: 48px;
+    text-align: center;
+}
+
+.pal-stat-swatches {
+    display: flex;
+    gap: 2px;
+    flex: 1;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.pal-stat-swatch {
+    flex: 1;
+    height: 18px;
+    cursor: help;
+    transition: opacity 0.15s;
+}
+
+.pal-stat-pct {
+    font-size: 12px;
+    font-weight: 700;
+    font-family: var(--mono);
+    color: var(--on-surf-var);
+    white-space: nowrap;
+    min-width: 36px;
+    text-align: right;
+}
+
+.result-meta-footer {
+    font-size: 11px;
+    color: var(--outline);
+    font-family: var(--mono);
+    margin-top: 6px;
+}
+
+.preview-wrap {
+    background: var(--surf-highest);
+    border-radius: var(--shape-lg);
+    padding: 16px;
+    width: 100%;
+}
+
+#preview {
+    display: block;
+    image-rendering: pixelated;
+    width: 100%;
+    height: auto;
+}
+
+.dl-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 16px;
+    flex-wrap: wrap;
+}
+
+/* ── Palette report ──────────────────────────────────────────────────────── */
+.pal-report-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.pal-report-card {
+    background: var(--surf-high);
+    border-radius: var(--shape-lg);
+    padding: 14px 16px;
+    overflow: hidden;
+}
+
+.pal-report-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--primary);
+    font-family: var(--mono);
+    margin-bottom: 10px;
+    letter-spacing: 0.5px;
+}
+
+.pal-swatch-strip {
+    display: flex;
+    gap: 2px;
+    margin-bottom: 10px;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.pal-swatch-strip-item {
+    flex: 1;
+    height: 8px;
+}
+
+.pal-report-entry {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    line-height: 1.85;
+    color: var(--outline);
+    font-family: var(--mono);
+    padding: 0 6px;
+    border-radius: 4px;
+}
+
+.pal-report-entry.used {
+    color: #6FCF97;
+    background: rgba(111, 207, 151, 0.13);
+    font-weight: 500;
+}
+
+.pal-report-entry.unused {
+    color: #F87171;
+    background: rgba(248, 113, 113, 0.07);
+}
+
+.pal-report-swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    flex-shrink: 0;
+}
+</style>
+</head>
+<body>
+
+<!-- ── Top App Bar ── -->
+<div class="top-bar">
+    <div class="top-bar-icon">MD</div>
+    <span class="top-bar-title">Mega Drive Palette Toolbox</span>
+    <span class="top-bar-sub">8&times;8 tiles &middot; 4 palettes &middot; OKLab &middot; WuQuant</span>
+</div>
+
+<div class="main">
+
+    <!-- 01 Images -->
+    <div class="card">
+        <div class="card-title">Images</div>
+        <div class="input-grid" id="input-grid">
+            <div class="input-row">
+                <div class="input-card" id="card-input" onclick="document.getElementById('fi-input').click()">
+                    <input type="file" id="fi-input" accept="image/*" style="display:none">
+                    <label>Input image</label>
+                    <canvas id="cv-input" style="display:none"></canvas>
+                    <span class="hint" id="hint-input">click or drop</span>
+                </div>
+            </div>
+            <div class="input-row">
+                <div class="input-card pal-card" id="zone-pal0" onclick="palCardClick(event,0)">
+                    <input type="file" id="fi-pal0" accept="image/*" style="display:none">
+                    <label>PAL 0</label>
+                    <div class="pal-canvas-wrap"><canvas id="cv-pal0" style="display:none"></canvas></div>
+                    <span class="hint" id="hint-pal0">click or drop</span>
+                    <div class="split-row" id="split-row0" style="display:none">
+                        <label class="split-toggle" onclick="event.stopPropagation()">
+                            <input type="checkbox" id="cb-split0" onchange="onSplitToggle(0)"> Split
+                        </label>
+                        <div class="split-count" id="split-count0" style="display:none">
+                            <input type="number" id="inp-split0" min="1" max="14" value="8" onclick="event.stopPropagation()">
+                            <span>reserved</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="input-card pal-card" id="zone-pal1" onclick="palCardClick(event,1)">
+                    <input type="file" id="fi-pal1" accept="image/*" style="display:none">
+                    <label>PAL 1</label>
+                    <div class="pal-canvas-wrap"><canvas id="cv-pal1" style="display:none"></canvas></div>
+                    <span class="hint" id="hint-pal1">click or drop</span>
+                    <div class="split-row" id="split-row1" style="display:none">
+                        <label class="split-toggle" onclick="event.stopPropagation()">
+                            <input type="checkbox" id="cb-split1" onchange="onSplitToggle(1)"> Split
+                        </label>
+                        <div class="split-count" id="split-count1" style="display:none">
+                            <input type="number" id="inp-split1" min="1" max="14" value="8" onclick="event.stopPropagation()">
+                            <span>reserved</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="input-card pal-card" id="zone-pal2" onclick="palCardClick(event,2)">
+                    <input type="file" id="fi-pal2" accept="image/*" style="display:none">
+                    <label>PAL 2</label>
+                    <div class="pal-canvas-wrap"><canvas id="cv-pal2" style="display:none"></canvas></div>
+                    <span class="hint" id="hint-pal2">click or drop</span>
+                    <div class="split-row" id="split-row2" style="display:none">
+                        <label class="split-toggle" onclick="event.stopPropagation()">
+                            <input type="checkbox" id="cb-split2" onchange="onSplitToggle(2)"> Split
+                        </label>
+                        <div class="split-count" id="split-count2" style="display:none">
+                            <input type="number" id="inp-split2" min="1" max="14" value="8" onclick="event.stopPropagation()">
+                            <span>reserved</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="input-card pal-card" id="zone-pal3" onclick="palCardClick(event,3)">
+                    <input type="file" id="fi-pal3" accept="image/*" style="display:none">
+                    <label>PAL 3</label>
+                    <div class="pal-canvas-wrap"><canvas id="cv-pal3" style="display:none"></canvas></div>
+                    <span class="hint" id="hint-pal3">click or drop</span>
+                    <div class="split-row" id="split-row3" style="display:none">
+                        <label class="split-toggle" onclick="event.stopPropagation()">
+                            <input type="checkbox" id="cb-split3" onchange="onSplitToggle(3)"> Split
+                        </label>
+                        <div class="split-count" id="split-count3" style="display:none">
+                            <input type="number" id="inp-split3" min="1" max="14" value="8" onclick="event.stopPropagation()">
+                            <span>reserved</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Resize (optional) -->
+    <div class="resize-card" id="resize-section" style="display:none">
+        <label class="resize-toggle">
+            <input type="checkbox" id="cb-resize" onchange="onResizeToggle()">
+            Resize before processing
+        </label>
+        <div class="resize-body" id="resize-body" style="display:none">
+            <span class="resize-orig" id="resize-orig"></span>
+            <span class="resize-arrow">&rarr;</span>
+            <div class="resize-inputs">
+                <input type="number" id="inp-resize-w" min="8" max="2048" step="8" oninput="onResizeWChange()">
+                <span class="resize-sep">&times;</span>
+                <input type="number" id="inp-resize-h" min="8" max="2048" step="8" oninput="onResizeHChange()">
+            </div>
+            <label class="resize-lock">
+                <input type="checkbox" id="cb-aspect" checked> lock ratio
+            </label>
+        </div>
+    </div>
+
+    <!-- 02 Settings -->
+    <div class="card">
+        <div class="card-title">Settings</div>
+        <div class="controls">
+            <div class="ctrl">
+                <div class="ctrl-label"><span class="ctrl-name">Dither mode</span></div>
+                <select id="sel-dither-mode" onchange="updateDitherUI()">
+                    <option value="none" selected>None</option>
+                    <option value="fs">Floyd-Steinberg</option>
+                    <option value="atkinson">Atkinson</option>
+                    <option value="stucki">Stucki</option>
+                    <option value="jarvis">Jarvis-Judice-Ninke</option>
+                    <option value="sierra">Sierra</option>
+                    <option value="bayer">Bayer ordered</option>
+                </select>
+            </div>
+
+            <div class="ctrl" id="ctrl-dither-strength" style="display:none">
+                <div class="ctrl-label">
+                    <span class="ctrl-name" id="lbl-dither">Diffusion strength</span>
+                    <span class="ctrl-val" id="v-dither">75</span>
+                </div>
+                <input type="range" id="sl-dither" min="0" max="100" value="75"
+                       oninput="document.getElementById('v-dither').textContent=this.value">
+            </div>
+
+            <div class="ctrl">
+                <div class="ctrl-label">
+                    <span class="ctrl-name">Residual threshold</span>
+                    <span class="ctrl-val" id="v-residual">3600</span>
+                </div>
+                <input type="range" id="sl-residual" min="500" max="15000" step="100" value="3600"
+                       oninput="document.getElementById('v-residual').textContent=this.value">
+            </div>
+
+            <div class="ctrl">
+                <div class="ctrl-label">
+                    <span class="ctrl-name">Refinement iterations</span>
+                    <span class="ctrl-val" id="v-iter">12</span>
+                </div>
+                <input type="range" id="sl-iter" min="1" max="12" value="12"
+                       oninput="document.getElementById('v-iter').textContent=this.value">
+            </div>
+
+            <div class="ctrl">
+                <div class="ctrl-label">
+                    <span class="ctrl-name">Generate palettes</span>
+                    <span class="ctrl-val" id="v-generate">1</span>
+                </div>
+                <input type="range" id="sl-generate" min="0" max="4" value="1"
+                       oninput="document.getElementById('v-generate').textContent=this.value; updateGenerateMax(); checkReady()">
+            </div>
+
+            <div class="ctrl">
+                <div class="ctrl-label">
+                    <span class="ctrl-name">Palette affinity</span>
+                    <span class="ctrl-val" id="v-fixed-bias">80</span>
+                </div>
+                <input type="range" id="sl-fixed-bias" min="0" max="100" value="80"
+                       oninput="document.getElementById('v-fixed-bias').textContent=this.value">
+            </div>
+
+            <div class="ctrl" style="display:flex;align-items:center;">
+                <label class="ctrl-check">
+                    <input type="checkbox" id="cb-smooth" checked>
+                    Tile smoothing
+                </label>
+            </div>
+
+            <div class="ctrl">
+                <div class="ctrl-label"><span class="ctrl-name">Quantization method</span></div>
+                <select id="sel-quant-method">
+                    <option value="wuquant" selected>Wu (WuQuant)</option>
+                    <option value="neuquant">NeuQuant</option>
+                    <option value="neuquant-float">NeuQuant float</option>
+                    <option value="rgbquant">RGBQuant</option>
+                </select>
+            </div>
+
+            <div class="ctrl">
+                <div class="ctrl-label"><span class="ctrl-name">Quantization distance</span></div>
+                <select id="sel-quant-distance">
+                    <option value="euclidean">Euclidean</option>
+                    <option value="euclidean-bt709-noalpha">Euclidean BT.709</option>
+                    <option value="cie94-graphic-arts" selected>CIE94 graphic arts</option>
+                    <option value="cie94-textiles">CIE94 textiles</option>
+                    <option value="ciede2000">CIEDE2000</option>
+                    <option value="manhattan">Manhattan</option>
+                    <option value="pngquant">PNGQuant</option>
+                </select>
+            </div>
+
+
+        </div>
+    </div>
+
+    <!-- 03 Process -->
+    <div class="btn-row">
+        <button class="btn-primary" id="btn-run" disabled>&#9654;&ensp;Process image</button>
+    </div>
+
+    <div class="progress-wrap">
+        <div class="progress-bar"><div class="progress-fill" id="prog-fill"></div></div>
+        <div class="status" id="status-text"></div>
+    </div>
+
+    <!-- 04 Result -->
+    <div class="result" id="result">
+        <div class="card">
+            <div class="card-title">Result</div>
+
+            <div class="result-meta">
+                <div class="gen-pals" id="gen-pals"></div>
+                <div class="usage-info" id="usage-info"></div>
+            </div>
+
+            <div class="preview-wrap">
+                <canvas id="preview"></canvas>
+            </div>
+
+            <div class="dl-row">
+                <button class="btn-dl" id="btn-preview">&#8595;&ensp;Preview PNG</button>
+                <button class="btn-dl" id="btn-indexed">&#8595;&ensp;Indexed PNG (SGDK)</button>
+                <button class="btn-dl" id="btn-debug">&#8595;&ensp;Tile map</button>
+                <button class="btn-dl" id="btn-report">&#8595;&ensp;Palette report</button>
+            </div>
+
+            <div id="pal-report"></div>
+        </div>
+    </div>
+
+</div><!-- /.main -->
+
+<!-- ── Log sidebar ── -->
+<div class="log-sidebar open" id="log-sidebar">
+    <div class="log-sidebar-header">
+        <span class="log-sidebar-title">Console</span>
+        <button class="log-sidebar-clear" onclick="clearLog()">clear</button>
+    </div>
+    <div class="log-lines" id="log-lines"></div>
+</div>
+<div class="log-tab open" id="log-tab" onclick="toggleLog()">Log</div>
+
+<script>
+// ── State ────────────────────────────────────────────────────────────────── //
+const state = {
+    inputData: null,
+    palColors: [null, null, null, null],
+    worker:    null,
+    result:    null,
+};
+
+// ── Log console ───────────────────────────────────────────────────────────── //
+function toggleLog() {
+    const sidebar = document.getElementById('log-sidebar');
+    const tab     = document.getElementById('log-tab');
+    sidebar.classList.toggle('open');
+    tab.classList.toggle('open');
+}
+
+function clearLog() {
+    document.getElementById('log-lines').innerHTML = '';
+}
+
+function log(text, level = 'info') {
+    const el = document.getElementById('log-lines');
+    const now = new Date();
+    const ts  = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+    const line = document.createElement('div');
+    line.className = `log-line ${level}`;
+    line.textContent = `${ts}  ${text}`;
+    el.appendChild(line);
+    el.scrollTop = el.scrollHeight;
+}
+
+// Intercept unhandled errors and console.error so they show in the log too
+window.addEventListener('error', e => log(`UNCAUGHT: ${e.message} (${e.filename}:${e.lineno})`, 'error'));
+window.addEventListener('unhandledrejection', e => log(`UNHANDLED REJECTION: ${e.reason}`, 'error'));
+const _origError = console.error.bind(console);
+console.error = (...args) => { _origError(...args); log('console.error: ' + args.join(' '), 'error'); };
+
+// ── Split palette helpers ─────────────────────────────────────────────────── //
+function isSplit(slot) {
+    return document.getElementById(`cb-split${slot}`).checked;
+}
+
+function getSplitReserved(slot) {
+    return Math.max(1, Math.min(14, parseInt(document.getElementById(`inp-split${slot}`).value) || 8));
+}
+
+function onSplitToggle(slot) {
+    const on = document.getElementById(`cb-split${slot}`).checked;
+    document.getElementById(`split-count${slot}`).style.display = on ? '' : 'none';
+    updateGenerateMax();
+    checkReady();
+}
+
+// Clicking the card opens file picker only if clicking outside the split controls
+function palCardClick(event, slot) {
+    if (event.target.closest('.split-row')) return;
+    document.getElementById(`fi-pal${slot}`).click();
+}
+
+// ── Fixed palette management ─────────────────────────────────────────────── //
+async function handlePaletteFile(slot, file) {
+    try {
+        const name      = `pal${slot}`;
+        const imageData = await readImageData(file, `cv-${name}`);
+        document.getElementById(`cv-${name}`).style.display   = 'block';
+        document.getElementById(`hint-${name}`).style.display = 'none';
+        document.getElementById(`zone-${name}`).classList.add('loaded');
+        document.getElementById(`split-row${slot}`).style.display = '';
+        state.palColors[slot] = extractPaletteColors(imageData);
+        log(`PAL${slot} loaded: ${file.name}`, 'ok');
+        updateGenerateMax();
+        checkReady();
+    } catch (err) { console.error(err); }
+}
+
+// Wire up the 4 static palette slots
+for (let i = 0; i < 4; i++) {
+    const slot = i;
+    document.getElementById(`fi-pal${slot}`).addEventListener('change', e => {
+        if (e.target.files[0]) handlePaletteFile(slot, e.target.files[0]);
+    });
+    setupDrop(document.getElementById(`zone-pal${slot}`), file => handlePaletteFile(slot, file));
+}
+
+function updateDitherUI() {
+    const mode = document.getElementById('sel-dither-mode').value;
+    const ctrl = document.getElementById('ctrl-dither-strength');
+    const lbl  = document.getElementById('lbl-dither');
+    const sl   = document.getElementById('sl-dither');
+    if (mode === 'none') {
+        ctrl.style.display = 'none';
+    } else if (mode === 'bayer') {
+        ctrl.style.display = '';
+        lbl.textContent = 'Bayer strength';
+        sl.max = 60; sl.value = Math.min(parseInt(sl.value), 60);
+        document.getElementById('v-dither').textContent = sl.value;
+    } else {
+        ctrl.style.display = '';
+        lbl.textContent = 'Diffusion strength';
+        sl.max = 100;
+        document.getElementById('v-dither').textContent = sl.value;
+    }
+}
+
+function updateGenerateMax() {
+    // Split palettes consume a palette slot (they become "partial" palettes)
+    let usedSlots = 0;
+    for (let i = 0; i < 4; i++) {
+        if (state.palColors[i] !== null) usedSlots++;
+    }
+    const maxGen = Math.min(4, Math.max(0, 4 - usedSlots));
+    const sl = document.getElementById('sl-generate');
+    sl.max = maxGen;
+    if (parseInt(sl.value) > maxGen) {
+        sl.value = maxGen;
+        document.getElementById('v-generate').textContent = maxGen;
+    }
+}
+
+// ── File loading ──────────────────────────────────────────────────────────── //
+function readImageData(file, canvasId) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = e => {
+            const img = new Image();
+            img.onload = () => {
+                const cv = document.getElementById(canvasId);
+                cv.width  = img.width;
+                cv.height = img.height;
+                const ctx = cv.getContext('2d');
+                ctx.drawImage(img, 0, 0);
+                resolve(ctx.getImageData(0, 0, img.width, img.height));
+            };
+            img.onerror = reject;
+            img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
+function extractPaletteColors(imageData) {
+    const { data, width, height } = imageData;
+    const horiz  = width >= height;
+    const colors = [];
+    for (let i = 1; i < 16; i++) {
+        const x   = horiz ? i : 0;
+        const y   = horiz ? 0 : i;
+        const idx = (y * width + x) * 4;
+        colors.push([data[idx], data[idx + 1], data[idx + 2]]);
+    }
+    return colors;
+}
+
+function setupDrop(zone, handler) {
+    zone.addEventListener('dragover',  e => { e.preventDefault(); zone.style.outline = '2px solid #ADC6FF'; });
+    zone.addEventListener('dragleave', () => zone.style.outline = '');
+    zone.addEventListener('drop', e => {
+        e.preventDefault();
+        zone.style.outline = '';
+        if (e.dataTransfer.files[0]) handler(e.dataTransfer.files[0]);
+    });
+}
+
+function checkReady() {
+    const hasInput    = !!state.inputData;
+    const numGenerate = parseInt(document.getElementById('sl-generate').value);
+    const numFixed    = state.palColors.filter(c => c !== null).length;
+    document.getElementById('btn-run').disabled = !hasInput || (numGenerate === 0 && numFixed === 0);
+}
+
+// Input image
+const fiInput   = document.getElementById('fi-input');
+const zoneInput = document.getElementById('card-input');
+
+fiInput.addEventListener('change', e => {
+    if (e.target.files[0]) handleInputFile(e.target.files[0]);
+});
+setupDrop(zoneInput, handleInputFile);
+
+async function handleInputFile(file) {
+    try {
+        const imageData = await readImageData(file, 'cv-input');
+        document.getElementById('cv-input').style.display   = 'block';
+        document.getElementById('hint-input').style.display = 'none';
+        document.getElementById('card-input').classList.add('loaded');
+        state.inputData = imageData;
+        showResizeSection(imageData.width, imageData.height);
+        log(`Input loaded: ${file.name}  ${imageData.width}×${imageData.height}`, 'ok');
+        checkReady();
+    } catch (err) { console.error(err); }
+}
+
+// ── Resize step ───────────────────────────────────────────────────────────── //
+function showResizeSection(w, h) {
+    document.getElementById('resize-section').style.display = '';
+    document.getElementById('resize-orig').textContent = `original: ${w}×${h}`;
+    document.getElementById('inp-resize-w').value = w;
+    document.getElementById('inp-resize-h').value = h;
+    document.getElementById('cb-resize').checked = false;
+    document.getElementById('resize-body').style.display = 'none';
+}
+
+function onResizeToggle() {
+    const on = document.getElementById('cb-resize').checked;
+    document.getElementById('resize-body').style.display = on ? '' : 'none';
+}
+
+function onResizeWChange() {
+    if (!document.getElementById('cb-aspect').checked) return;
+    const orig = state.inputData;
+    if (!orig) return;
+    const w = parseInt(document.getElementById('inp-resize-w').value) || orig.width;
+    document.getElementById('inp-resize-h').value = Math.max(8, Math.round(w * orig.height / orig.width));
+}
+
+function onResizeHChange() {
+    if (!document.getElementById('cb-aspect').checked) return;
+    const orig = state.inputData;
+    if (!orig) return;
+    const h = parseInt(document.getElementById('inp-resize-h').value) || orig.height;
+    document.getElementById('inp-resize-w').value = Math.max(8, Math.round(h * orig.width / orig.height));
+}
+
+function getResizedImageData() {
+    if (!document.getElementById('cb-resize').checked) return state.inputData;
+    const targetW = Math.max(8, parseInt(document.getElementById('inp-resize-w').value) || state.inputData.width);
+    const targetH = Math.max(8, parseInt(document.getElementById('inp-resize-h').value) || state.inputData.height);
+    if (targetW === state.inputData.width && targetH === state.inputData.height) return state.inputData;
+    const srcCv = document.createElement('canvas');
+    srcCv.width  = state.inputData.width;
+    srcCv.height = state.inputData.height;
+    srcCv.getContext('2d').putImageData(state.inputData, 0, 0);
+    const dstCv = document.createElement('canvas');
+    dstCv.width  = targetW;
+    dstCv.height = targetH;
+    const ctx = dstCv.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(srcCv, 0, 0, targetW, targetH);
+    return ctx.getImageData(0, 0, targetW, targetH);
+}
+
+// ── Processing ────────────────────────────────────────────────────────────── //
+document.getElementById('btn-run').addEventListener('click', () => {
+    if (state.worker) state.worker.terminate();
+
+    const btn = document.getElementById('btn-run');
+    btn.disabled = true;
+    document.getElementById('result').style.display = 'none';
+    document.getElementById('prog-fill').style.width = '0%';
+    document.getElementById('status-text').textContent = '';
+
+    log('── Run ──────────────────────────', 'info');
+
+    const imageData    = getResizedImageData();
+    const numGenerate  = parseInt(document.getElementById('sl-generate').value);
+    const fixedPaletteColors    = [];
+    const partialPaletteConfigs = [];
+    for (let i = 0; i < 4; i++) {
+        if (state.palColors[i] === null) continue;
+        if (isSplit(i)) {
+            const n = getSplitReserved(i);
+            partialPaletteConfigs.push({ colors: state.palColors[i].slice(0, n) });
+        } else {
+            fixedPaletteColors.push(state.palColors[i]);
+        }
+    }
+
+    const numPartial = partialPaletteConfigs.length;
+    const numActive  = numGenerate + numPartial;
+
+    log(`Image: ${imageData.width}×${imageData.height}  gen:${numGenerate}  partial:${numPartial}  active:${numActive}`);
+
+    const options = {
+        W:              imageData.width,
+        H:              imageData.height,
+        ditherMode:     document.getElementById('sel-dither-mode').value,
+        ditherStrength: parseInt(document.getElementById('sl-dither').value),
+        residualThr:    Math.sqrt(parseInt(document.getElementById('sl-residual').value)),
+        maxIter:        parseInt(document.getElementById('sl-iter').value),
+        fixedBias:      parseInt(document.getElementById('sl-fixed-bias').value) / 100,
+        doSmooth:       document.getElementById('cb-smooth').checked,
+        quantMethod:    document.getElementById('sel-quant-method').value,
+        quantDistance:  document.getElementById('sel-quant-distance').value,
+    };
+
+    log(`worker.js starting…  input: ${imageData.width}×${imageData.height}`);
+    state.worker = new Worker('worker.js');
+
+    state.worker.onmessage = e => {
+        const msg = e.data;
+        if (msg.type === 'progress') {
+            document.getElementById('prog-fill').style.width = msg.pct + '%';
+            document.getElementById('status-text').textContent = msg.text;
+            log(msg.text);
+        } else if (msg.type === 'done') {
+            log(`Done  ${msg.W}×${msg.H}  ${msg.palettes.length} palettes`, 'ok');
+            onResult(msg);
+            btn.disabled = false;
+        } else if (msg.type === 'error') {
+            document.getElementById('status-text').textContent = '✗ ' + msg.message;
+            log('ERROR: ' + msg.message, 'error');
+            btn.disabled = false;
+        }
+    };
+
+    state.worker.onerror = err => {
+        document.getElementById('status-text').textContent = '✗ Error: ' + err.message;
+        log('WORKER ERROR: ' + err.message, 'error');
+        btn.disabled = false;
+    };
+
+    state.worker.postMessage({
+        inputData: imageData.data,
+        fixedPaletteColors,
+        partialPaletteConfigs,
+        numGenerate,
+        options,
+    });
+});
+
+function palLabel(msg, pi) {
+    if (pi < msg.numGenerate) return `GEN${pi}`;
+    if (pi < msg.numGenerate + (msg.numPartial || 0)) return `PART${pi - msg.numGenerate}`;
+    return `FIX${pi - msg.numGenerate - (msg.numPartial || 0)}`;
+}
+
+function onResult(msg) {
+    state.result = msg;
+
+    // Preview canvas
+    const cv  = document.getElementById('preview');
+    cv.width  = msg.W;
+    cv.height = msg.H;
+    cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(msg.outRgb.buffer), msg.W, msg.H), 0, 0);
+
+    // Palette usage stats
+    const total = msg.usage.reduce((a, b) => a + b, 0);
+    const pct   = i => total ? Math.round(100 * msg.usage[i] / total) : 0;
+
+    const PAL_COLORS = [
+        { bg: 'var(--primary-container)',  text: 'var(--on-primary-cont)' },
+        { bg: '#4A3770',                   text: '#D0BCFF'                },
+        { bg: 'var(--sec-container)',      text: 'var(--on-sec-cont)'     },
+        { bg: '#633B48',                   text: '#EFB8C8'                },
+    ];
+
+    const genWrap = document.getElementById('gen-pals');
+    genWrap.innerHTML = '';
+
+    const statsEl = document.createElement('div');
+    statsEl.className = 'palette-stats';
+
+    // Stacked bar
+    const totalBar = document.createElement('div');
+    totalBar.className = 'usage-total-bar';
+    for (let pi = 0; pi < msg.palettes.length; pi++) {
+        const seg = document.createElement('div');
+        seg.className   = 'usage-total-segment';
+        seg.style.flex  = msg.usage[pi];
+        seg.style.background = PAL_COLORS[pi % PAL_COLORS.length].bg;
+        seg.title = `${palLabel(msg, pi)} ${pct(pi)}%`;
+        totalBar.appendChild(seg);
+    }
+    statsEl.appendChild(totalBar);
+
+    // Per-palette rows
+    for (let pi = 0; pi < msg.palettes.length; pi++) {
+        const label = palLabel(msg, pi);
+        const pal   = msg.palettes[pi];
+        const c     = PAL_COLORS[pi % PAL_COLORS.length];
+
+        const row = document.createElement('div');
+        row.className = 'pal-stat-row';
+
+        const badge = document.createElement('span');
+        badge.className        = 'pal-stat-badge';
+        badge.style.background = c.bg;
+        badge.style.color      = c.text;
+        badge.textContent      = label;
+        row.appendChild(badge);
+
+        const swatches = document.createElement('div');
+        swatches.className = 'pal-stat-swatches';
+        for (let ci = 1; ci < 16; ci++) {
+            const [r, gv, b] = pal[ci];
+            const s = document.createElement('div');
+            s.className        = 'pal-stat-swatch';
+            s.style.background = `rgb(${r},${gv},${b})`;
+            s.style.opacity    = msg.colorUsed[pi][ci] ? '1' : '0';
+            s.title            = `RGB(${r}, ${gv}, ${b})`;
+            swatches.appendChild(s);
+        }
+        row.appendChild(swatches);
+
+        const pctEl = document.createElement('span');
+        pctEl.className   = 'pal-stat-pct';
+        pctEl.textContent = `${pct(pi)}%`;
+        row.appendChild(pctEl);
+
+        statsEl.appendChild(row);
+    }
+
+    // Footer
+    const footer = document.createElement('div');
+    footer.className   = 'result-meta-footer';
+    footer.textContent = `${total} tiles · ${msg.W}×${msg.H}`;
+    statsEl.appendChild(footer);
+
+    genWrap.appendChild(statsEl);
+    document.getElementById('usage-info').textContent = '';
+
+    // Palette report
+    const reportEl = document.getElementById('pal-report');
+    reportEl.innerHTML = '';
+    const grid = document.createElement('div');
+    grid.className = 'pal-report-grid';
+    for (let pi = 0; pi < msg.palettes.length; pi++) {
+        const label = palLabel(msg, pi);
+        const pal   = msg.palettes[pi];
+        const used  = msg.colorUsed[pi];
+        const count = Array.from(used).slice(1).filter(Boolean).length;
+
+        const card = document.createElement('div');
+        card.className = 'pal-report-card';
+
+        const title = document.createElement('div');
+        title.className   = 'pal-report-title';
+        title.textContent = `${label}  ·  ${count}/15  ·  ${pct(pi)}% tiles`;
+        card.appendChild(title);
+
+        const strip = document.createElement('div');
+        strip.className = 'pal-swatch-strip';
+        for (let ci = 1; ci < 16; ci++) {
+            const [r, gv, b] = pal[ci];
+            const item = document.createElement('div');
+            item.className = 'pal-swatch-strip-item';
+            item.style.background = `rgb(${r},${gv},${b})`;
+            item.style.opacity = used[ci] ? '1' : '0';
+            item.title = `RGB(${r}, ${gv}, ${b})`;
+            strip.appendChild(item);
+        }
+        card.appendChild(strip);
+
+        for (let ci = 1; ci < 16; ci++) {
+            const [r, gv, b] = pal[ci];
+            const entry = document.createElement('div');
+            entry.className = 'pal-report-entry' + (used[ci] ? ' used' : ' unused');
+            const sw = document.createElement('div');
+            sw.className = 'pal-report-swatch';
+            sw.style.background = `rgb(${r},${gv},${b})`;
+            entry.appendChild(sw);
+            entry.appendChild(document.createTextNode(
+                `[${String(ci).padStart(2)}] ${used[ci] ? '✓' : '·'}  ${r}, ${gv}, ${b}`
+            ));
+            card.appendChild(entry);
+        }
+        grid.appendChild(card);
+    }
+    reportEl.appendChild(grid);
+
+    document.getElementById('result').style.display = 'block';
+    document.getElementById('status-text').textContent = `Done · ${msg.W}×${msg.H} · ${total} tiles`;
+    document.getElementById('prog-fill').style.width = '100%';
+}
+
+function buildReportText(msg) {
+    const total = msg.usage.reduce((a, b) => a + b, 0);
+    const pct   = i => total ? Math.round(100 * msg.usage[i] / total) : 0;
+    const lines = [];
+    for (let pi = 0; pi < msg.palettes.length; pi++) {
+        const label = palLabel(msg, pi);
+        const pal   = msg.palettes[pi];
+        const used  = msg.colorUsed[pi];
+        const count = Array.from(used).slice(1).filter(Boolean).length;
+        lines.push(`${label} — ${count}/15 colors used  (${pct(pi)}% of tiles)`);
+        for (let ci = 1; ci < 16; ci++) {
+            const [r, g, b] = pal[ci];
+            const tick = used[ci] ? '✓' : '·';
+            lines.push(`  [${String(ci).padStart(2)}] ${tick}  RGB(${String(r).padStart(3)}, ${String(g).padStart(3)}, ${String(b).padStart(3)})`);
+        }
+        lines.push('');
+    }
+    return lines.join('\n');
+}
+
+// ── Downloads ─────────────────────────────────────────────────────────────── //
+function downloadBlob(blob, filename) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+document.getElementById('btn-preview').addEventListener('click', () => {
+    document.getElementById('preview').toBlob(b => downloadBlob(b, 'output_preview.png'));
+});
+
+document.getElementById('btn-indexed').addEventListener('click', () => {
+    if (!state.result) return;
+    downloadBlob(new Blob([state.result.indexedPng], { type: 'image/png' }), 'output.png');
+});
+
+document.getElementById('btn-report').addEventListener('click', () => {
+    if (!state.result) return;
+    downloadBlob(new Blob([buildReportText(state.result)], { type: 'text/plain' }), 'palette_report.txt');
+});
+
+document.getElementById('btn-debug').addEventListener('click', () => {
+    if (!state.result) return;
+    const cv = Object.assign(document.createElement('canvas'), { width: state.result.W, height: state.result.H });
+    cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(state.result.debugData.buffer), state.result.W, state.result.H), 0, 0);
+    cv.toBlob(b => downloadBlob(b, 'debug_tilemap.png'));
+});
+</script>
+</body>
+</html>

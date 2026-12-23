@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyMegaDrivePaletteToolbox"
+version = "1.0.0"
+description = "Mega Drive / Genesis palette quantizer, a Python port of MegaDrivePaletteToolbox"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = ["numpy>=1.21"]
+
+[project.optional-dependencies]
+images = ["Pillow"]
+test = ["pytest", "Pillow"]
+
+[project.scripts]
+mdpalette = "mdpalette.cli:main"
+
+[tool.setuptools]
+packages = ["mdpalette", "mdpalette.web"]
+
+[tool.setuptools.package-data]
+"mdpalette.web" = ["*"]
