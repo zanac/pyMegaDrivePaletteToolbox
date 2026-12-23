@@ -16,7 +16,7 @@ from mdpalette.core import rgb_to_oklab, snap_to_md           # noqa: E402
 from mdpalette.imageio import encode_png, read_png              # noqa: E402
 
 OPTIONS = ('GENERATE', 'DITHER_MODE', 'DITHER', 'RESIDUAL', 'ITERS', 'SMOOTH', 'FIXED_BIAS', 'SEED',
-           'QUANT_METHOD', 'QUANT_DISTANCE', 'PARTIAL_PAL', 'SNAP', 'TRANSPARENT')
+           'QUANT_METHOD', 'QUANT_DISTANCE', 'PARTIAL_PAL', 'SNAP', 'TRANSPARENT', 'ORIGINAL_LAB')
 RECORDED = json.loads((HERE / 'golden.json').read_text(encoding='utf-8'))
 
 
@@ -39,12 +39,26 @@ def write_inputs(tmp):
 def test_same_as_original(case, tmp_path, monkeypatch, capsys):
     for name in OPTIONS:
         monkeypatch.delenv(name, raising=False)
-    for name, value in case['env'].items():
+    for name, value in {**case['env'], 'ORIGINAL_LAB': '1'}.items():
         monkeypatch.setenv(name, value)
     write_inputs(tmp_path)
     args = [str(tmp_path / f'{n}.png') for n in [case['image'], *case['palettes']]]
     assert cli.main([*args, str(tmp_path / 'out')]) == 0
     assert digest(tmp_path / 'out') == case['digest']
+
+
+def test_oklab():
+    """Reference values of the published matrices (https://bottosson.github.io/posts/oklab/)."""
+    lab = rgb_to_oklab([[255, 255, 255], [255, 0, 0], [0, 0, 255], [255, 255, 0]]).T
+    assert np.abs(lab - [[1, 0, 0], [.6280, .2249, .1258], [.4520, -.0325, -.3115], [.9680, -.0714, .1986]]).max() < 1e-3
+
+
+def test_original_lab_does_not_leak():
+    img = mk.scene(96, 72)
+    plain = process_image(img, num_generate=2)
+    original = process_image(img, num_generate=2, original_lab=True)
+    assert (plain.indices != original.indices).any()
+    assert (process_image(img, num_generate=2).indices == plain.indices).all()
 
 
 def test_api_and_indexed_png(tmp_path):

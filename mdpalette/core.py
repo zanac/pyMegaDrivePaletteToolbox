@@ -1,7 +1,9 @@
 """The palette mapper: assigns 8x8 tiles to 1-4 Mega Drive palettes.
 
 This is a port of core.js of MegaDrivePaletteToolbox by RicardoFR.  Given the
-same pixels and options it returns the same palettes, indices and tile map.
+same pixels and options, and `original_lab`, it returns the same palettes,
+indices and tile map.  Without `original_lab` colours are compared with the
+right OKLab matrix: the original has two wrong coefficients in it (_lab_mix).
 Sums are accumulated in the same order as in JavaScript, because floating-point
 addition is not associative: do not replace `cumsum` with `sum` here.
 
@@ -13,6 +15,7 @@ and is only used for pixels that are not `opaque`.  Palette order is always gene
 """
 import math
 from array import array
+from contextvars import ContextVar
 from dataclasses import dataclass
 
 import numpy as np
@@ -45,10 +48,16 @@ _LINEAR_LIST = _LINEAR.tolist()
 
 
 # ── Colour helpers ────────────────────────────────────────────────────────── #
+_ORIGINAL_LAB = ContextVar('original_lab', default=False)     # set by process_image
+
+
 def _lab_mix(l, m, s):
+    # The original's core.js has 0.4784205430 and 0.5043165098 in the last row, which
+    # makes blue-yellow differences count about 0.6 of what they should.
+    bm, bs = (0.4784205430, 0.5043165098) if _ORIGINAL_LAB.get() else (0.7827717662, 0.8086757660)
     return (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
             1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
-            0.0259040371 * l + 0.4784205430 * m - 0.5043165098 * s)
+            0.0259040371 * l + bm * m - bs * s)
 
 
 def rgb_to_oklab(rgb):
@@ -515,10 +524,18 @@ class Result:
         return '\n'.join(lines)
 
 
-def process_image(rgb, fixed_palettes=(), partial_palettes=(), num_generate=1, dither_mode='none',
-                  dither_strength=20, residual_thr=60.0, max_iter=6, smooth=True, fixed_bias=0.8, seed=1,
-                  quant_method='wuquant', quant_distance='euclidean', on_progress=None,
-                  snap=False, opaque=None):
+def process_image(rgb, *args, original_lab=False, **options):
+    token = _ORIGINAL_LAB.set(bool(original_lab))
+    try:
+        return _process_image(rgb, *args, **options)
+    finally:
+        _ORIGINAL_LAB.reset(token)
+
+
+def _process_image(rgb, fixed_palettes=(), partial_palettes=(), num_generate=1, dither_mode='none',
+                   dither_strength=20, residual_thr=60.0, max_iter=6, smooth=True, fixed_bias=0.8, seed=1,
+                   quant_method='wuquant', quant_distance='euclidean', on_progress=None,
+                   snap=False, opaque=None):
     """Convert an (h, w, 3) uint8 image.  Width and height must be multiples of 8.
 
     fixed_palettes    lists of 15 [r, g, b] colours, used as they are
@@ -531,6 +548,8 @@ def process_image(rgb, fixed_palettes=(), partial_palettes=(), num_generate=1, d
     snap              generate only colours that the Mega Drive can show
     opaque            (h, w) bool array; other pixels become colour 0 of their tile's
                       palette and do not influence the conversion
+    original_lab      use the original's OKLab matrix, two wrong coefficients included,
+                      to get exactly its output
     """
     progress = on_progress or (lambda pct, text: None)
     rgb = np.asarray(rgb, dtype=np.uint8)
@@ -642,3 +661,6 @@ def process_image(rgb, fixed_palettes=(), partial_palettes=(), num_generate=1, d
         num_generate=num_generate, num_partial=len(reserved), num_fixed=len(fixed),
         opaque=img.opaque.reshape(h, w) if img.opaque is not None else None,
     )
+
+
+process_image.__doc__ = _process_image.__doc__

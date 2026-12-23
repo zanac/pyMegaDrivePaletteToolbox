@@ -5,7 +5,7 @@
 
 Whole command line runs are timed (start-up, loading and saving included), one
 at a time, and the median is shown as a Markdown table.  Every pair of results
-is also checked to be identical.  Set up the original as for parity.py.
+is also checked to be identical (this port runs with ORIGINAL_LAB=1).  Set up the original as for parity.py.
 """
 import argparse
 import os
@@ -64,7 +64,7 @@ def main():
             js.mkdir(exist_ok=True)
             cmd = [sys.executable, '-m', 'mdpalette', str(image)]
             t_js = timed(['node', 'cli.js', str(image), str(js)], a.original, env, a.runs)
-            t_py = timed([*cmd, str(py)], ROOT, env, a.runs)
+            t_py = timed([*cmd, str(py)], ROOT, {**env, 'ORIGINAL_LAB': '1'}, a.runs)
             if result(js) != result(py):
                 sys.exit(f'{name}: results differ')
             t_snap = timed([*cmd, str(snap)], ROOT, {**env, 'SNAP': '1'}, a.runs)

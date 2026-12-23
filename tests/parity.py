@@ -5,7 +5,7 @@
 
 The path must be a clone of https://github.com/RicardoFR/MegaDrivePaletteToolbox
 where `npm install` has been run.  For every case both command lines run with
-the same inputs and these must be equal: console output, palette report, the
+the same inputs (this port with ORIGINAL_LAB=1) and these must be equal: console output, palette report, the
 three images after decompression (pixels, palette table and size).
 """
 import itertools
@@ -39,7 +39,7 @@ def png_parts(path):
 
 
 def run(cmd, env, cwd):
-    p = subprocess.run(cmd, env={**os.environ, **env}, cwd=cwd, capture_output=True)
+    p = subprocess.run(cmd, env={**os.environ, 'ORIGINAL_LAB': '1', **env}, cwd=cwd, capture_output=True)
     return p.returncode, p.stdout
 
 

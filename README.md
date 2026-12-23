@@ -4,8 +4,9 @@ Mega Drive / Genesis palette quantizer in Python: converts any image to 8×8 til
 hardware palettes (15 colours + transparent, 3 bits per channel) and writes an indexed PNG for SGDK.
 
 It is a port of [MegaDrivePaletteToolbox](https://github.com/RicardoFR/MegaDrivePaletteToolbox) by
-RicardoFR, with the same features. **Same input and options, same output**: palettes, colour order,
-tile assignment and every pixel. See [Parity](#parity-with-the-original).
+RicardoFR, with the same features and one correction: the original compares colours with two wrong
+coefficients, here they are right. See [OKLab](#original_lab). With `ORIGINAL_LAB=1` the output is **the same as
+the original's**: palettes, colour order, tile assignment and every pixel. See [Parity](#parity-with-the-original).
 
 ## Why it is useful
 
@@ -33,7 +34,8 @@ python -m mdpalette <input> [pal1.png pal2.png ...] <output_dir>
 ```
 
 Arguments, environment variables, defaults, messages and output files are those of the original
-`cli.js`, so existing scripts only need to change the command.
+`cli.js`, so existing scripts only need to change the command (and set `ORIGINAL_LAB=1` if they need the
+original's exact output).
 
 ```bash
 python -m mdpalette bg.png examples/example_PAL1.png examples/example_PAL2.png out
@@ -61,6 +63,7 @@ On Windows set the variables first: `set GENERATE=2` (cmd) or `$env:GENERATE=2` 
 |---|---|---|
 | `SNAP` | `0` | **Not in the original.** `1` = generate only colours that the console can show, see [below](#snap) |
 | `TRANSPARENT` | off | **Not in the original.** `1` = alpha channel, `FF00FF` = this colour, see [below](#transparent) |
+| `ORIGINAL_LAB` | `0` | **Not in the original.** `1` = compare colours as the original does, two wrong coefficients included, see [below](#original_lab) |
 | `QUANT_METHOD` | `wuquant` | How colours are chosen: `wuquant`, `neuquant`, `neuquant-float`, `rgbquant` |
 | `QUANT_DISTANCE` | `euclidean` | Colour difference used by the quantizer: `euclidean`, `euclidean-bt709`, `euclidean-bt709-noalpha`, `cie94-graphic-arts`, `cie94-textiles`, `ciede2000`, `color-metric`, `manhattan`, `manhattan-bt709`, `manhattan-nommyde`, `pngquant` |
 
@@ -90,8 +93,25 @@ in that scale. The reserved colours of `PARTIAL_PAL` are rounded to the nearest 
 `SNAP`, as in the original, so save those files with the levels listed above: 160, for example, means
 level 5 for SGDK but is nearest to level 4.
 
-`SNAP=1` is recommended for anything that goes in a ROM. It is off by default only to keep the output
-equal to the original tool.
+`SNAP=1` is recommended for anything that goes in a ROM. It is off by default, as nothing like it is in
+the original tool.
+
+### ORIGINAL_LAB
+
+Tiles and pixels choose their colours by distance in [OKLab](https://bottosson.github.io/posts/oklab/).
+In the original's `core.js` the last row of the matrix (the blue-yellow axis) has two wrong numbers:
+
+| | Original | OKLab |
+|---|---:|---:|
+| second | 0.4784205430 | 0.7827717662 |
+| third | -0.5043165098 | -0.8086757660 |
+
+Blue-yellow differences count about 0.6 of what they should, so grey stone may turn yellowish, for example.
+Since version 1.2.0 the right numbers are the default. On thirteen game backgrounds (320x224, two partial
+palettes, `SNAP=1`) the mean OKLab distance from the source went from 0.0637 to 0.0623: eleven were
+closer, two were not.
+
+`ORIGINAL_LAB=1` brings the original's numbers back, for the same output as `cli.js` or as version 1.1.0.
 
 ### TRANSPARENT
 
@@ -154,6 +174,7 @@ result = process_image(
     num_generate=2,
     snap=True,                                  # hardware colours only
     # opaque=mask,                              # (h, w) bool array, False = transparent
+    # original_lab=True,                        # the original's exact output
 )
 result.palettes      # 16 [r, g, b] per palette
 result.indices       # (h, w) array, palette * 16 + colour
@@ -163,7 +184,7 @@ open('out.png', 'wb').write(result.indexed_png())
 
 ## Limits inherited from the original
 
-By default they are kept on purpose, because changing them would change the output.
+They are kept on purpose, because changing them would change the output.
 
 - Width and height must be multiples of 8 (the original crashes, here there is a clear message).
 - Unless the options above are used, transparency is ignored and colours may be off the hardware grid.
@@ -173,7 +194,7 @@ By default they are kept on purpose, because changing them would change the outp
 
 Compared with the original command line on the same machine (2 cores of an Intel Xeon at 2.10 GHz,
 Node.js 22, Python 3.13, NumPy 2.5). Times are for the whole command, start-up included, median of three
-runs. Every pair of results was checked to be identical.
+runs. Every pair of results was checked to be identical (with `ORIGINAL_LAB=1`, which does not change the times).
 
 | Case | Original | This port | Speed | This port, `SNAP=1` |
 |---|---:|---:|---:|---:|
@@ -217,7 +238,7 @@ python tests/parity.py MegaDrivePaletteToolbox my_image.png # your own images
 pytest                                                      # quick tests, no Node.js needed
 ```
 
-The test compares console text, report, pixels and palette tables. What can differ is the size of
+The tests run this port with `ORIGINAL_LAB=1`. They compare console text, report, pixels and palette tables. What can differ is the size of
 the PNG files, because Node.js and Python compress the same data with different zlib builds.
 ## Credits and licence
 

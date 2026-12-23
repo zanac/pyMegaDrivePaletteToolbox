@@ -31,6 +31,8 @@ Not in the original, off by default:
   SNAP=1            Generate only colours that the Mega Drive can show
   TRANSPARENT=1     Use the alpha channel: transparent pixels become colour 0
   TRANSPARENT=FF00FF  The same for the pixels of this colour
+  ORIGINAL_LAB=1    Compare colours with the original's OKLab matrix, which has
+                    two wrong coefficients, to get exactly its output
 """
 
 
@@ -102,6 +104,7 @@ def convert(args, out=None):
     method, distance = env('QUANT_METHOD', 'wuquant'), env('QUANT_DISTANCE', 'euclidean')
     partial_map = _partial_map(env('PARTIAL_PAL'))
     snap = env('SNAP', '0') not in ('', '0')
+    original_lab = env('ORIGINAL_LAB', '0') not in ('', '0')
     key = _transparent_key(env('TRANSPARENT', ''))
 
     print(f'Input:    {input_path}', file=out)
@@ -143,7 +146,8 @@ def convert(args, out=None):
         num_generate=_or_zero(generate), dither_mode=dither_mode, dither_strength=_or_zero(dither),
         residual_thr=residual_thr, max_iter=_or_zero(iters), smooth=smooth,
         fixed_bias=_env_int('FIXED_BIAS', '80') / 100, seed=_or_zero(seed),
-        quant_method=method, quant_distance=distance, on_progress=progress, snap=snap, opaque=opaque)
+        quant_method=method, quant_distance=distance, on_progress=progress, snap=snap, opaque=opaque,
+        original_lab=original_lab)
     print('\nDone.', file=out)
 
     print('Saving outputs...', end='', file=out, flush=True)
